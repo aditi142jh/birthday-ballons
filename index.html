@@ -72,10 +72,12 @@ button.go{margin-top:20px;width:100%;font:inherit;font-weight:600;font-size:1.1r
     <p>Fill in the details, then pop the balloons for a surprise 🎈</p>
     <label for="me">Your name</label><input id="me" placeholder="e.g. Riya" maxlength="30">
     <label for="fr">Friend’s name</label><input id="fr" placeholder="e.g. Aman" maxlength="30">
-    <label for="dt">Date</label><input id="dt" type="date">
+    <label for="dt">Birthday date</label><input id="dt" type="date">
     <label for="lt">Your letter</label>
     <textarea id="lt" placeholder="Write something from the heart…" maxlength="900"></textarea>
-    <button class="go" id="go">Show the balloons</button>
+    <button class="go" id="go">Preview balloons</button>
+    <button class="go" id="shareLink" type="button">Create &amp; Share Birthday Link</button>
+    <p id="shareStatus" role="status" style="margin:12px 0 0;font-size:.9rem"></p>
   </section>
 
   <section id="game" class="hidden">
@@ -235,11 +237,92 @@ function build(){
   });
 }
 
+// Encode the birthday details inside the link itself. This works with static hosting;
+ // no database is required. The details are carried in the URL fragment.
+function encodeGift(data){
+  const bytes=new TextEncoder().encode(JSON.stringify(data));
+  let binary="";
+  bytes.forEach(byte=>binary+=String.fromCharCode(byte));
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function decodeGift(encoded){
+  const base64=encoded.replace(/-/g,"+").replace(/_/g,"/");
+  const padded=base64+"=".repeat((4-base64.length%4)%4);
+  const binary=atob(padded);
+  const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function readGiftFromLink(){
+  const encoded=new URLSearchParams(location.hash.slice(1)).get("gift");
+  if(!encoded)return false;
+  try{
+    const gift=decodeGift(encoded);
+    if(!gift || typeof gift!=="object" ||
+       typeof gift.me!=="string" || typeof gift.fr!=="string" ||
+       typeof gift.lt!=="string" || typeof gift.dt!=="string") return false;
+    state={
+      me:gift.me.slice(0,30),
+      fr:gift.fr.slice(0,30),
+      dt:gift.dt.slice(0,20),
+      lt:gift.lt.slice(0,900)
+    };
+    $("setup").classList.add("hidden");
+    $("game").classList.remove("hidden");
+    $("hint").textContent=`A birthday surprise for ${state.fr}! Pop every balloon.`;
+    build();
+    return true;
+  }catch(error){
+    $("shareStatus").textContent="This birthday link appears to be invalid.";
+    return false;
+  }
+}
+function getFormState(){
+  return {
+    me:$("me").value.trim()||"A friend",
+    fr:$("fr").value.trim()||"my friend",
+    dt:$("dt").value,
+    lt:$("lt").value.trim()
+  };
+}
+
 $("dt").valueAsDate=new Date();
 $("go").onclick=()=>{
-  state={me:$("me").value.trim()||"Me",fr:$("fr").value.trim()||"my friend",dt:$("dt").value,lt:$("lt").value.trim()};
+  state=getFormState();
   $("setup").classList.add("hidden");$("game").classList.remove("hidden");build();
 };
+$("shareLink").onclick=async()=>{
+  const data=getFormState();
+  if(!data.me || data.me==="A friend" || !data.fr || data.fr==="my friend"){
+    $("shareStatus").textContent="Please enter both your name and your friend's name first.";
+    return;
+  }
+  if(location.protocol==="file:"){
+    $("shareStatus").textContent="First publish this HTML app online (for example with GitHub Pages or Netlify). Then open its public website address and create the link.";
+    return;
+  }
+  const base=location.href.split("#")[0];
+  const link=base+"#gift="+encodeGift(data);
+  try{
+    if(navigator.share){
+      await navigator.share({
+        title:`A Birthday Surprise for ${data.fr} 🎈`,
+        text:`${data.me} has made a birthday surprise for you!`,
+        url:link
+      });
+      $("shareStatus").textContent="Your birthday link is ready to share!";
+    }else if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(link);
+      $("shareStatus").textContent="Birthday link copied! Paste it into WhatsApp or send it to your friend.";
+    }else{
+      window.prompt("Copy and share this birthday link:",link);
+    }
+  }catch(error){
+    if(error.name!=="AbortError"){
+      $("shareStatus").textContent="Couldn't open sharing. Please try again.";
+    }
+  }
+};
+readGiftFromLink();
 </script>
 </body>
 </html>

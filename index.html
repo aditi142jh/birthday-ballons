@@ -115,7 +115,84 @@ function burst(x,y,n=26){
 }
 
 /* note modal */
+
+/* note modal */
 function show(title,paras,sig,date){
+  const n=$("note");
+  n.innerHTML="";
+
+  const h=document.createElement("h2");
+  h.textContent=title;
+  n.appendChild(h);
+
+  paras.forEach(t=>{
+    const p=document.createElement("p");
+    p.textContent=t;
+    n.appendChild(p);
+  });
+
+  if(sig){
+    const s=document.createElement("p");
+    s.className="sig";
+    s.textContent=sig;
+    n.appendChild(s);
+  }
+
+  if(date){
+    const d=document.createElement("p");
+    d.className="dt";
+    d.textContent=date;
+    n.appendChild(d);
+  }
+
+  // Share button for personal letters
+  if(title.startsWith("Dear ")){
+    const share=document.createElement("button");
+    share.textContent="↗ Share Letter";
+
+    share.onclick=async()=>{
+      const message=[
+        title,
+        ...paras,
+        sig,
+        date
+      ].filter(Boolean).join("\n\n");
+
+      try{
+        if(navigator.share){
+          await navigator.share({
+            title:"A Letter For You 💗",
+            text:message
+          });
+        }else if(navigator.clipboard){
+          await navigator.clipboard.writeText(message);
+          alert("Letter copied! You can now share it with your friend.");
+        }else{
+          const area=document.createElement("textarea");
+          area.value=message;
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand("copy");
+          area.remove();
+          alert("Letter copied! You can now share it with your friend.");
+        }
+      }catch(error){
+        if(error.name!=="AbortError"){
+          alert("Unable to share. Please try again.");
+        }
+      }
+    };
+
+    n.appendChild(share);
+  }
+
+  const b=document.createElement("button");
+  b.textContent="Close";
+  b.onclick=()=>$("modal").classList.add("hidden");
+  n.appendChild(b);
+
+  $("modal").classList.remove("hidden");
+}
   const n=$("note");n.innerHTML="";
   const h=document.createElement("h2");h.textContent=title;n.appendChild(h);
   paras.forEach(t=>{const p=document.createElement("p");p.textContent=t;n.appendChild(p)});
